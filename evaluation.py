@@ -24,7 +24,8 @@ from utils import (\
     uncertainty_loss_simple,
     unknownObjectnessScore, unknownObjectnessScoreMB,
     img2UQH,
-    miscoverage_loss
+    miscoverage_loss,
+    num_workers
 )
 
 
@@ -52,7 +53,7 @@ class ObstacleBenchmark:
 
         
         
-    def run_benchmark(self, test_dataset:Dataset,loss_fn:Module|None = None, keep_index:List[int] = [], format:str="one-hot", map_cls_to_color:Dict[int,Tuple[int,int,int]]|None =None, device:str="cpu", repeat_for:int= 1, target:bool=True):
+    def run_benchmark(self, test_dataset:Dataset,loss_fn:Module|None = None, keep_index:List[int] = [], format:str="one-hot", map_cls_to_color:Dict[int,Tuple[int,int,int]]|None =None, device:str="cpu", repeat_for:int= 1, target:bool=True, alpha:float=0.1):
         
         with torch.no_grad():
             
@@ -68,7 +69,7 @@ class ObstacleBenchmark:
                 batch_size=32,
                 shuffle=True,
                 pin_memory=True,
-                num_workers=6,
+                num_workers=num_workers(6),
                 persistent_workers=True
             
             )
@@ -179,14 +180,15 @@ class ObstacleBenchmark:
                 bar.close()
                 
                 if target:
-                    lambda_ = calibration2(Y=y.long(), Z=y_pred, B=1, alpha=0.99, loss_fn=miscoverage_loss, verbose=False, num_points=2000)
+                    # conformal risk control: the calibrated sets miss at most a fraction alpha of the pixels
+                    lambda_ = calibration2(Y=y.long(), Z=y_pred, B=1, alpha=alpha, loss_fn=miscoverage_loss, verbose=False, num_points=2000)
                     log_eval["diceScore"].append(dice.compute().numpy(force=True))
                     log_eval["IoU"].append(iou.compute().numpy(force=True))
                     log_eval["mAP"].append(ap.compute().numpy(force=True))
                     log_eval["AUROC"].append(auroc.compute().numpy(force=True)) # TODO: aggiornare
                     log_eval["epoch"].append(epoch)               #  
 
-                x, y, _ = test_dataset[randint(0, len(test_loader.dataset))]
+                x, y, _ = test_dataset[randint(0, len(test_loader.dataset) - 1)]
                 
                 x = torch.unsqueeze(x, 0).to(device)
                 y = torch.unsqueeze(y, 0).to(device)

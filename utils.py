@@ -24,6 +24,15 @@ from torchmetrics.segmentation import DiceScore, MeanIoU
 from torchmetrics.functional.classification import auroc
 from tqdm.auto import tqdm
 
+def num_workers(limit: int) -> int:
+    """DataLoader workers: at most `limit`, and never more than the CPUs this process may use."""
+    try:
+        cpus = len(os.sched_getaffinity(0))
+    except AttributeError:  # macOS
+        cpus = os.cpu_count() or 1
+    return max(1, min(limit, cpus))
+
+
 class ToMask(nn.Module):
     """
     Class use to preprocess RGB-Mask for segmentation task
@@ -320,7 +329,7 @@ class TrainNetwork:
             batch_size=batch_size,
             shuffle=True,
             pin_memory=True,
-            num_workers=24,
+            num_workers=num_workers(24),
             persistent_workers=True
             
         )
@@ -329,7 +338,7 @@ class TrainNetwork:
             batch_size=batch_size,
             shuffle=False,
             pin_memory=True,
-            num_workers=24,
+            num_workers=num_workers(24),
             persistent_workers=True
         )
         log_train = {
@@ -383,7 +392,7 @@ class TrainNetwork:
                 model.eval()
                 with torch.no_grad():
 
-                    x, y, _ = validation_set[randint(0, len(validation_set))]
+                    x, y, _ = validation_set[randint(0, len(validation_set) - 1)]
                     
                     # Add batch for computing
                     x = x.unsqueeze(0).to(device)

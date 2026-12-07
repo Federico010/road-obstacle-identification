@@ -45,6 +45,9 @@ parser.add_argument(
 parser.add_argument(
     "--classes", type=str, required=False, help="path weights", default=0
 )
+parser.add_argument(
+    "--alpha", type=float, required=False, help="conformal risk level: max fraction of uncovered pixels", default=0.1
+)
 # 4. Usa i parametri
 args = parser.parse_args()
 DEVICE = ('cuda' if torch.cuda.is_available() else 'cpu')
@@ -271,7 +274,7 @@ match args.benchmark:
 
         )
         
-        benchmark.run_benchmark(data_test, hyper_parameters["loss"], keep_index=[8], format="one-hot", map_cls_to_color=MAP_LABEL2COLOR, device=DEVICE, repeat_for=3)
+        benchmark.run_benchmark(data_test, hyper_parameters["loss"], keep_index=[8], format="one-hot", map_cls_to_color=MAP_LABEL2COLOR, device=DEVICE, repeat_for=3, alpha=args.alpha)
     case _:
         print("--benchmark not found--")
 

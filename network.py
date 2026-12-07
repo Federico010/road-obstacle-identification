@@ -71,7 +71,7 @@ class FCN(nn.Module):
         features = self.encoder(x)
         segmentation_map = self.decoder(features)
         segmentation_map = nn.functional.interpolate(
-            segmentation_map, size=(96, 256), mode="bilinear", align_corners=False
+            segmentation_map, size=x.shape[-2:], mode="bilinear", align_corners=False
         )
         return segmentation_map
 
