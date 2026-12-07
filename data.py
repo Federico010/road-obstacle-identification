@@ -6,7 +6,11 @@ permettono il caricamento del dataset e l'integrazione con il framework Pytorch.
 import os
 import shutil
 from pathlib import Path
-from typing import Tuple, override
+from typing import Tuple
+try:
+    from typing import override  # Python >= 3.12
+except ImportError:
+    from typing_extensions import override
 
 import matplotlib.pyplot as plt
 import cv2 as cv

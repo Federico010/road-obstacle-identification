@@ -7,7 +7,11 @@ from collections import OrderedDict
 from pathlib import Path
 from random import randint
 import shutil
-from typing import Any, List, override, Tuple
+from typing import Any, List, Tuple
+try:
+    from typing import override  # Python >= 3.12
+except ImportError:
+    from typing_extensions import override
 import matplotlib.pyplot as plt
 import numpy as np
 import cv2 as cv

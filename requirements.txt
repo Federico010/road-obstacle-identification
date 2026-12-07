@@ -1,0 +1,16 @@
+# PyTorch: install first, matching your hardware (https://pytorch.org/get-started/locally/)
+#   GPU:  pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+#   CPU:  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+torch>=2.6
+torchvision>=0.21
+segmentation-models-pytorch>=0.4
+torchmetrics>=1.6
+numpy>=2.0
+pandas
+matplotlib
+seaborn
+opencv-python-headless
+scipy
+tqdm
+rich
+typing_extensions

@@ -3,7 +3,10 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 from torchvision import models
-from typing import override
+try:
+    from typing import override  # Python >= 3.12
+except ImportError:
+    from typing_extensions import override
 from torchvision.models.vgg import VGG19_Weights
 
 class BaseParams(abc.ABC):
