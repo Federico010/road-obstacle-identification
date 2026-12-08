@@ -18,16 +18,15 @@ parser = argparse.ArgumentParser(description="CLI")
 ########################
 
 parser.add_argument(
-    "--epochs", type=int, default=10, help="Numero di epoche"
+    "--epochs", type=int, default=10, help="Number of epochs"
 )
 parser.add_argument(
-    "--model", type=str, required=True, help="Nome del modello da usare"
+    "--model", type=str, required=True, help="Network: FCN, Unet or DeepLab"
 )
 parser.add_argument(
-    "--log_dir", type=str, default=".", required=True, help="Default log dir"
+    "--log_dir", type=str, default=".", required=True, help="Folder for logs, weights and figures"
 )
 parser.add_argument("--dataset", type=str, required=True, help="Dataset")
-# 3. Leggi i parametri dalla linea di comando
 
 
 parser.add_argument(
@@ -39,16 +38,15 @@ parser.add_argument(
 )
 
 parser.add_argument(
-    "--weights", type=str, required=False, help="path weights", default=""
+    "--weights", type=str, required=False, help="Path of trained weights to load", default=""
 )
 
 parser.add_argument(
-    "--classes", type=str, required=False, help="path weights", default=0
+    "--classes", type=str, required=False, help="Override the number of output classes", default=0
 )
 parser.add_argument(
     "--alpha", type=float, required=False, help="conformal risk level: max fraction of uncovered pixels", default=0.1
 )
-# 4. Usa i parametri
 args = parser.parse_args()
 DEVICE = ('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -212,10 +210,10 @@ match args.model:
 if args.weights:
     try:
         weights = torch.load(w, weights_only=True)
-        model.load_state_dict(weights, strict=False)
+        model.load_state_dict(weights, strict=True)   # strict: a partial load would leave random layers
 
     except RuntimeError as err:
-        print("weights not compatible with selected network")
+        print("weights not compatible with the selected network (wrong --model, encoder or decoder width?)")
         print(err)
         exit(-1) 
 
