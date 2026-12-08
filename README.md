@@ -77,21 +77,39 @@ flowchart LR
 
 ## Results
 
-Benchmark on the LostAndFound test split, averaged over three runs. The segmentation metrics are computed on the obstacle class; AUROC and average precision score the Unknown Objectness Score as an obstacle detector.
+Measured again in this public version with [`benchmark_laf.py`](benchmark_laf.py) on the LostAndFound validation split
+at 192x512 (398 images), after training both networks with [`train_laf.py`](train_laf.py) (30 epochs, SGD 0.01,
+ImageNet encoders, fixed epoch count: the validation split is never used to pick a checkpoint). The Unknown Objectness
+Score is scored as an obstacle detector on the road + obstacle pixels and on the whole image. Segmentation threshold and
+conformal λ are calibrated on one half of the images and measured on the other half.
 
-| Network | Backbone | Optimiser, lr | IoU | Dice | mAP | AUROC |
-|---|---|---|---|---|---|---|
-| DeepLabV3+ (atrous 3, 6, 12, stride 16) | ResNet-50 | SGD, 0.01 | 0.554 | 0.62 | 0.20 | 0.93 |
-| DeepLabV3+ (atrous 3, 6, 12, stride 16) | ResNet-101 | SGD, 0.01 | 0.56 | 0.64 | 0.19 | 0.86 |
-| **U-Net** | ResNet-50 | SGD, 0.001 | **0.57** | **0.65** | **0.46** | **0.96** |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/laf_results_dark.png">
+  <img src="docs/media/laf_results_light.png" alt="LostAndFound validation scenes: camera, Unknown Objectness Score, predicted obstacle against the ground truth, conformal set size">
+</picture>
+<sub>U-Net on three validation scenes. Third column: green = obstacle found, red = false alarm, yellow = missed.
+Last column: conformal sets at α = 0.02 hold one class almost everywhere and grow (2-3 classes) on the road surface,
+where the coarse labels leave road and unlabelled ground ambiguous.</sub>
 
-- **U-Net does best on every metric**, probably because its skip connections keep the fine detail that small obstacles need. DeepLabV3+ reaches a similar IoU, but its average precision on unknown objects is less than half that of U-Net.
-- **The score separates obstacles well (AUROC 0.96), but precision is the hard part (mAP 0.46).** Obstacles cover a tiny fraction of the pixels, so even a few false positives on edges and far background weigh a lot.
-- **A deeper backbone did not help.** ResNet-101 lost AUROC compared with ResNet-50 at the same settings.
+| Network | UOS AP (road) | UOS AUROC road / image | Obstacle IoU / Dice | Conformal, α = 0.02 (held-out) |
+|---|---|---|---|---|
+| **U-Net**, ResNet-50 | **0.43** | 0.86 / 0.93 | **0.31 / 0.47** | 1.9 % of pixels missed, 2.03 classes per set |
+| **DeepLabV3+**, ResNet-50 | 0.41 | **0.92 / 0.97** | 0.23 / 0.37 | 2.0 % missed, **1.16** classes per set |
+| DeepLabV3+, ResNet-101 (the team's original weights) | 0.28 | 0.91 / 0.95 | 0.02 / 0.05 | - |
+
+- **U-Net segments obstacles best**, probably because its skip connections keep the detail of objects that cover a few
+  dozen pixels at this resolution. **DeepLabV3+ separates them from the road better** (higher AUROC) and is better
+  calibrated: the same 2 % coverage guarantee needs sets half the size.
+- **Precision is the hard part.** Obstacles cover about 0.1 % of the pixels, so a few false alarms on edges weigh a lot
+  (AP 0.43, AUROC 0.86-0.93).
+- **The conformal guarantee holds on images not used for calibration.** With α = 0.02 the sets miss 1.9-2.0 % of the
+  labelled pixels on the held-out half, while the top-1 class alone misses 5-7 %.
+- **These are supervised obstacles.** In LostAndFound the obstacle types of the validation scenes also appear in
+  training, so this measures obstacle detection on known objects, not on truly unknown ones.
 
 ## Verification and fixes in this public version
 
-The code was re-run from a clean environment, on CPU, with tests in [`tests/`](tests) (`python -m pytest tests`, 9 tests):
+The code was re-run from a clean environment with tests in [`tests/`](tests) (`python -m pytest tests`, 10 tests):
 
 - the Unknown Objectness Score is high only for objects of no known class, and the batched version matches the single-image one;
 - the conformal sets are never empty, always contain the top-1 class and grow with λ;
@@ -106,7 +124,21 @@ The tests found four problems, fixed in a separate commit:
 - an off-by-one when sampling the example image (`randint` includes its upper bound);
 - the data loaders asked for 24 workers regardless of the machine. They now use at most the available CPUs.
 
-None of these changes the numbers in the table above. IoU, Dice, mAP and AUROC do not depend on λ, and the FCN was not part of the final comparison.
+Re-running the obstacle benchmark on the real LostAndFound data found three more problems:
+
+- **Weights were loaded with `strict=False`**. The team's LostAndFound checkpoint is a DeepLabV3+ with a ResNet-101
+  encoder and a 512-channel decoder, while `train.py` builds ResNet-50 with 64 channels: the load silently kept random
+  decoder layers. Loading is now strict, and `benchmark_laf.py` reads encoder and decoder width from the checkpoint.
+- **The benchmark computed IoU and Dice on one channel.** With `keep_index=[8]`, the arg-max over a single channel
+  marked every pixel as obstacle, so "IoU" was the share of obstacle pixels (0.001, as in the training logs). The
+  networks are multi-label: the obstacle mask is now the thresholded sigmoid.
+- **The conformal λ was calibrated on the last batch** and used on the same data, so the coverage guarantee was never
+  checked on new images; the sets also used a softmax over a network trained with independent sigmoids, which made
+  them jump to all classes at small α. `benchmark_laf.py` calibrates on one half and tests on the other, with sigmoid
+  sets.
+
+The original results table (IoU 0.55-0.57, from the project presentation) could not be reproduced: the only checkpoint
+left, the ResNet-101 DeepLabV3+, gives the numbers in the last row above. The table above replaces it.
 
 ## My contribution
 
@@ -134,13 +166,16 @@ git clone https://github.com/Federico010/road-obstacle-identification.git && cd 
 source .venv/bin/activate
 ```
 
-Download [Cityscapes](https://www.cityscapes-dataset.com/) and LostAndFound (Pinggera et al., IROS 2016) (registration required for Cityscapes), place them under `Datasets/`, and build the resized copies with `DatasetFactory` in [`data.py`](data.py): `python data.py` builds `LAF720x288`, used for fine-tuning and for the benchmark. Then:
+Download [Cityscapes](https://www.cityscapes-dataset.com/) and LostAndFound (Pinggera et al., IROS 2016) (registration required for Cityscapes), place them under `Datasets/`, and build the resized copies with `DatasetFactory` in [`data.py`](data.py) (`LAF192x512`, `LAF720x288`, Cityscapes variants). Then:
 
 ```bash
-# fine-tune a U-Net on LostAndFound, then run the obstacle benchmark
-python train.py --model Unet --dataset LAF720x288_OH --log_dir logs/unet --epochs 30 --benchmark Obstacles --alpha 0.1
-# benchmark existing weights only
-python train.py --model Unet --dataset LAF720x288_OH --log_dir logs/unet --train False --weights path/to/weights.pth --benchmark Obstacles
+# train on LostAndFound and measure everything on the validation split (the numbers above)
+python train_laf.py --data LAF192x512 --model Unet --out runs/Unet --epochs 30
+python benchmark_laf.py --weights runs/Unet/final.pth --model Unet --data LAF192x512/val --alpha 0.02
+python docs/laf_figure.py --weights runs/Unet/final.pth --data LAF192x512/val --ids 35 150 217
+
+# the original training script (Cityscapes and LostAndFound variants), with its heatmap figures
+python train.py --model Unet --dataset LAF512x192_OH --log_dir logs/unet --epochs 30 --benchmark Obstacles --alpha 0.1
 ```
 
 Metrics, plots, segmentation examples and heatmaps are written to `--log_dir`.
