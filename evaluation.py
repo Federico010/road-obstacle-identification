@@ -149,7 +149,15 @@ class ObstacleBenchmark:
                             y = y[:, keep_index, :, :]
 
                     if target:
-                        y_classes = (torch.argmax(y_pred, dim=1) if format == "index" else F.one_hot(torch.argmax(y_pred, dim=1), num_classes=y_pred.shape[1]).permute(0, 3, 1, 2))
+                        if format == "index":
+                            y_classes = torch.argmax(y_pred, dim=1)
+                        elif y_pred.shape[1] == 1:
+                            # one kept channel (the obstacle): the networks are multi-label, so threshold its sigmoid.
+                            # An arg-max over a single channel marked every pixel as obstacle and the IoU measured
+                            # only the share of obstacle pixels (about 0.001).
+                            y_classes = (torch.sigmoid(y_pred) > 0.5).long()
+                        else:
+                            y_classes = F.one_hot(torch.argmax(y_pred, dim=1), num_classes=y_pred.shape[1]).permute(0, 3, 1, 2)
                         dice.update(y_classes, y.long())
                         iou.update(y_classes, y.long())
                         
@@ -180,7 +188,8 @@ class ObstacleBenchmark:
                 bar.close()
                 
                 if target:
-                    # conformal risk control: the calibrated sets miss at most a fraction alpha of the pixels
+                    # conformal sets for the heatmap figure, calibrated on the last batch only; the held-out
+                    # coverage check is in benchmark_laf.py
                     lambda_ = calibration2(Y=y.long(), Z=y_pred, B=1, alpha=alpha, loss_fn=miscoverage_loss, verbose=False, num_points=2000)
                     log_eval["diceScore"].append(dice.compute().numpy(force=True))
                     log_eval["IoU"].append(iou.compute().numpy(force=True))
